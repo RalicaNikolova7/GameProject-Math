@@ -1,0 +1,120 @@
+FSM State Diagram – Zombie AI
+===============================
+
+Plants vs Zombies School Project
+File: js/fsm.js  +  js/enemy.js
+
+───────────────────────────────────────────────────────────────────
+
+                          [START]
+                             │
+                             ▼
+                      ┌─────────────┐
+                      │    WALK     │◄──────────────────────────┐
+                      └─────────────┘                           │
+                        │         │                             │
+    plant in adj. cell  │         │  random trigger             │
+                        │         │  (every 8 s)                │
+                        ▼         ▼                             │
+               ┌──────────────┐  ┌─────────────────┐           │
+               │  EAT_PLANT   │  │ SPECIAL_ABILITY  │           │
+               └──────────────┘  └─────────────────┘           │
+                │         │           │                         │
+  plant         │         │ hit by    │ ability expires (3 s)   │
+  destroyed     │         │ projectile│                         │
+                │         │           └─────────────────────────┘
+                │         ▼
+                │    ┌─────────────┐
+                │    │   STUNNED   │
+                │    └─────────────┘
+                │       │        │
+   WALK: plant  │       │stun    │stun expires,
+   destroyed    │       │expires │plant still here
+                │       │(1.5 s) │
+                │       ▼        ▼
+                │    ┌──────┐  ┌──────────────┐
+                │    │ WALK │  │  EAT_PLANT   │
+                │    └──────┘  └──────────────┘
+                │
+                └──────── WALK  (plant destroyed)
+
+
+  ╔══════════════════════════════════════════════════════════╗
+  ║  ANY STATE  ──[health ≤ 0]──►  DEAD  (via forceState)  ║
+  ╚══════════════════════════════════════════════════════════╝
+
+
+───────────────────────────────────────────────────────────────────
+Transition Table
+───────────────────────────────────────────────────────────────────
+
+  FROM STATE       │ INPUT                │ NEXT STATE
+ ─────────────────────────────────────────────────────────────────
+  WALK             │ PLANT_FOUND          │ EAT_PLANT
+  WALK             │ SPECIAL_TRIGGER      │ SPECIAL_ABILITY
+  EAT_PLANT        │ PLANT_DESTROYED      │ WALK
+  EAT_PLANT        │ HIT                  │ STUNNED
+  STUNNED          │ STUN_EXPIRED         │ WALK
+  STUNNED          │ PLANT_STILL_HERE     │ EAT_PLANT
+  SPECIAL_ABILITY  │ ABILITY_DONE         │ WALK
+  ANY              │ health ≤ 0           │ DEAD  (forceState)
+
+───────────────────────────────────────────────────────────────────
+State Descriptions
+───────────────────────────────────────────────────────────────────
+
+  WALK
+    Default locomotion state. Zombie moves left at its configured
+    speed. Polls for plants in its row. Triggers SPECIAL_ABILITY
+    randomly every 8–12 seconds.
+
+  EAT_PLANT
+    Zombie is stopped and dealing damage (eatDps/s) to the blocking
+    plant. Transitions back to WALK when the plant dies, or to
+    STUNNED when hit by a projectile.
+
+  STUNNED
+    Zombie is frozen for 1.5 seconds (stun particles displayed).
+    On recovery: checks whether a plant is still in the cell; if so
+    → EAT_PLANT, otherwise → WALK.
+
+  SPECIAL_ABILITY
+    Type-dependent 3-second power:
+      Runner   (typeId 1) – 2× movement speed burst
+      Armored  (typeId 2) – 50 % damage reduction shield
+      Enraged  (typeId 3) – 2× eat damage
+      Basic    (typeId 0) – brief speed boost
+      Conehead (typeId 4) – brief speed boost
+    Ends automatically after 3 seconds → WALK.
+
+  DEAD
+    Death animation (fade out, 0.8 s). Zombie is then removed from
+    the game. No transitions out of this state.
+
+───────────────────────────────────────────────────────────────────
+FSM Class API (js/fsm.js)
+───────────────────────────────────────────────────────────────────
+
+  new FSM(states, transitions, initialState)
+    Construct an FSM with:
+      states       – { stateName: { onEnter, onExit, onUpdate } }
+      transitions  – { stateName: { input: nextState } }
+      initialState – string key
+
+  fsm.transition(input, context)
+    Attempt a named transition. Returns true if it happened.
+
+  fsm.update(deltaTime, context)
+    Called every frame; dispatches to current state's onUpdate.
+
+  fsm.getCurrentState()
+    Returns the current state name string.
+
+  fsm.forceState(stateName, context)
+    Bypass transition table; used for universal ANY → DEAD.
+
+  fsm.is(stateName)
+    Convenience boolean check.
+
+  fsm.getStateTime()
+    Milliseconds spent in the current state.
