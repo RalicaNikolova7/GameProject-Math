@@ -43,11 +43,14 @@ class Grid {
       for (let c = 0; c < this.cols; c++) {
         const x = this.offsetX + c * this.cellW;
         const y = this.offsetY + r * this.cellH;
-        // Alternating grass shades
-        ctx.fillStyle = (r + c) % 2 === 0 ? '#388e3c' : '#43a047';
+        // Lane-style shading: row-based with subtle checkerboard variation
+        const rowEven = r % 2 === 0;
+        ctx.fillStyle = rowEven
+          ? ((r + c) % 2 === 0 ? '#2e7d32' : '#337a37')
+          : ((r + c) % 2 === 0 ? '#347a38' : '#38843d');
         ctx.fillRect(x, y, this.cellW, this.cellH);
         // Cell border
-        ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
         ctx.lineWidth   = 1;
         ctx.strokeRect(x, y, this.cellW, this.cellH);
       }
@@ -83,11 +86,25 @@ class Lawnmower {
 
   draw(ctx) {
     if (this.isGone) return;
-    ctx.fillStyle    = this.active ? '#ff6f00' : '#fbc02d';
-    ctx.font         = '22px sans-serif';
-    ctx.textAlign    = 'center';
+    ctx.save();
+    if (this.active) {
+      ctx.shadowColor = '#ff8c00';
+      ctx.shadowBlur  = 16;
+    }
+    // Body
+    ctx.fillStyle = this.active ? '#ff6f00' : '#fbc02d';
+    ctx.fillRect(this.x - 14, this.y - 10, 28, 18);
+    // Wheels
+    ctx.fillStyle = '#333';
+    ctx.beginPath(); ctx.arc(this.x - 10, this.y + 9, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(this.x + 10, this.y + 9, 5, 0, Math.PI * 2); ctx.fill();
+    // Blade spin indicator
+    ctx.fillStyle = '#fff';
+    ctx.font      = '11px sans-serif';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🌿', this.x, this.y);
+    ctx.fillText(this.active ? '✦' : '—', this.x, this.y - 1);
+    ctx.restore();
   }
 }
 
@@ -528,20 +545,46 @@ class Game {
     }
 
     // Background
-    ctx.fillStyle = '#2e7d32';
+    ctx.fillStyle = '#1e5220';
     ctx.fillRect(0, 0, this.W, this.H);
 
-    // "House" strip on left
-    ctx.fillStyle = '#795548';
+    // "House" strip on left – wooden panel with gradient
+    const houseGrad = ctx.createLinearGradient(0, 0, this.grid.offsetX, 0);
+    houseGrad.addColorStop(0, '#5d4037');
+    houseGrad.addColorStop(1, '#7b5d48');
+    ctx.fillStyle = houseGrad;
     ctx.fillRect(0, this.grid.offsetY, this.grid.offsetX, this.grid.rows * this.grid.cellH);
+
+    // Row dividers and glowing windows in house strip
+    for (let r = 0; r < this.grid.rows; r++) {
+      const ly = this.grid.offsetY + r * this.grid.cellH;
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth   = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, ly);
+      ctx.lineTo(this.grid.offsetX, ly);
+      ctx.stroke();
+      // Window glow
+      const wy = this.grid.cellCenterY(r) - 7;
+      ctx.fillStyle   = 'rgba(255,220,80,0.2)';
+      ctx.fillRect(8, wy, 18, 14);
+      ctx.strokeStyle = 'rgba(255,220,80,0.38)';
+      ctx.strokeRect(8, wy, 18, 14);
+    }
 
     // Grid + plants
     this.grid.draw(ctx);
 
-    // Zombie entry zone (right side background)
-    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    // Zombie entry zone (right) – fog gradient
     const gridRight = this.grid.offsetX + this.grid.cols * this.grid.cellW;
-    ctx.fillRect(gridRight, this.grid.offsetY, this.W - gridRight, this.grid.rows * this.grid.cellH);
+    const entryW    = this.W - gridRight;
+    if (entryW > 0) {
+      const fogGrad = ctx.createLinearGradient(gridRight, 0, this.W, 0);
+      fogGrad.addColorStop(0, 'rgba(0,0,0,0.08)');
+      fogGrad.addColorStop(1, 'rgba(0,0,0,0.38)');
+      ctx.fillStyle = fogGrad;
+      ctx.fillRect(gridRight, this.grid.offsetY, entryW, this.grid.rows * this.grid.cellH);
+    }
 
     // Projectiles
     for (const p of this.projectiles) p.draw(ctx);
